@@ -2,6 +2,7 @@
 
 import argparse
 import csv
+import random
 from pathlib import Path
 
 from bsc_channel import bsc_channel, bits_to_bytes, bytes_to_bits
@@ -9,6 +10,9 @@ from channel_metrics import calculate_entropy, calculate_mutual_information
 
 
 SOURCE_RATE = 1.0
+SOURCE_BIT_COUNT = 524288
+SOURCE_DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "src_bits_uniform.bin"
+DEFAULT_OUTPUT_DIR = SOURCE_DATA_PATH.parent
 
 
 # 读取原始 BIN 文件，并按 MSB-first 转换为比特列表。
@@ -24,6 +28,17 @@ def save_bin_bits(bits, file_path):
     path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bits_to_bytes(bits))
+
+
+# 生成 0、1 数量相等且顺序随机的均匀信源 BIN 文件。
+def generate_uniform_source_file(file_path, bit_count, seed):
+    if bit_count <= 0 or bit_count % 8 != 0:
+        raise ValueError("信源比特数必须为正数且是 8 的倍数")
+
+    source_bits = [0] * (bit_count // 2) + [1] * (bit_count // 2)
+    random.Random(seed).shuffle(source_bits)
+    save_bin_bits(source_bits, file_path)
+    return source_bits
 
 
 # 使用三重重复码编码输入比特。
@@ -99,14 +114,9 @@ def main():
         description="运行三重重复码与 BSC 信道非理想场景仿真。"
     )
     parser.add_argument(
-        "--input",
-        required=True,
-        help="输入 BIN 文件路径",
-    )
-    parser.add_argument(
         "--output-dir",
-        required=True,
-        help="仿真输出目录",
+        default=DEFAULT_OUTPUT_DIR,
+        help="仿真输出目录（默认：data/）",
     )
     parser.add_argument(
         "--p",
@@ -126,7 +136,12 @@ def main():
         parser.error("--p 必须在 [0, 1] 范围内")
 
     try:
-        source_bits = read_bin_bits(args.input)
+        generate_uniform_source_file(
+            SOURCE_DATA_PATH,
+            SOURCE_BIT_COUNT,
+            args.seed,
+        )
+        source_bits = read_bin_bits(SOURCE_DATA_PATH)
         encoded_bits = repetition_encode(source_bits)
         channel_output_bits = bsc_channel(encoded_bits, args.p, args.seed)
         decoded_bits = repetition_decode(channel_output_bits)
@@ -154,6 +169,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
+    print(f"已生成均匀信源文件: {SOURCE_DATA_PATH}")
     print(f"信源比特数: {len(source_bits)}")
     print(f"编码后信道输入比特数: {len(encoded_bits)}")
     print(f"信道输出比特数: {len(channel_output_bits)}")
