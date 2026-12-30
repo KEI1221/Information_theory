@@ -1,4 +1,3 @@
-"""2.4.2 对 REP3 文件做多数表决，输出无头比特流。"""
 import argparse
 import sys
 from pathlib import Path
@@ -45,7 +44,7 @@ def main(a):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="对三重复码进行多数表决译码。", allow_abbrev=False)
     parser.add_argument("--in", type=Path, dest="inp", required=True, help="收到的 REP3 文件")
     parser.add_argument("--out", type=Path, required=True, help="译码文件")
     args = parser.parse_args()

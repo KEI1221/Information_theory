@@ -1,4 +1,3 @@
-"""2.4.3 输出压缩比、误码率和编码前后信息传输率。"""
 import argparse
 import sys
 import csv
@@ -15,7 +14,6 @@ def check(ok, message):
 
 
 def validate(data, n):
-    """有效位靠左，最后一字节未使用的低位必须为零。"""
     check(1 <= n <= 0xffffffff, "有效位数必须是正的 32 位无符号数")
     check(len(data) == (n + 7) // 8, "字节数与有效位数不匹配")
     check(data[-1] & ((1 << (-n % 8)) - 1) == 0, "非零填充位")
@@ -46,7 +44,6 @@ def measure(raw, code, dec):
     n, body = parse(code)
     validate(raw, n)
     validate(dec, n)
-    # 拒绝误用带噪声的接收文件作为发送端码字。
     for j in range(3 * n):
         check(bit(body, j) == bit(raw, j // 3), "编码文件与原始数据不匹配")
     errors = sum((a ^ b).bit_count() for a, b in zip(raw, dec))
@@ -66,7 +63,7 @@ def main(a):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="计算压缩比、误码率和编码前后的信息传输率。", allow_abbrev=False)
     parser.add_argument("--raw", type=Path, required=True, help="编码前无头文件")
     parser.add_argument("--code", type=Path, required=True, help="发送端干净 REP3 文件")
     parser.add_argument("--dec", type=Path, required=True, help="接收端译码文件")

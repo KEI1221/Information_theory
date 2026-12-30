@@ -1,4 +1,3 @@
-"""独立验证 2.4.3 并复测编码、译码。仅通过 CLI 和临时文件调用各模块。"""
 import csv
 import struct
 import subprocess
@@ -37,7 +36,6 @@ class ChannelTests(unittest.TestCase):
         return list(map(float,rows[1]))
 
     def fixed(self,raw,body,dec,n=8):
-        # 直接写手工构造的码字，指标测试不依赖待测编码器。
         self.raw.write_bytes(bytes([raw]))
         self.enc.write_bytes(struct.pack("<4sII",b"REP3",3,n)+bytes.fromhex(body))
         self.dec.write_bytes(bytes([dec]))
@@ -107,7 +105,6 @@ class ChannelTests(unittest.TestCase):
         self.assertEqual(self.dec.read_bytes(),self.raw.read_bytes())
 
     def test_eight_majority_patterns(self):
-        # 000 001 010 011 100 101 110 111 -> 00010111
         s="".join(f"{i:03b}" for i in range(8))
         self.rec.write_bytes(struct.pack("<4sII",b"REP3",3,8)+int(s,2).to_bytes(3,"big"))
         self.cli(DEC,"--in",self.rec,"--out",self.dec)

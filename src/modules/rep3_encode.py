@@ -1,4 +1,3 @@
-"""2.4.1 将无头打包文件逐位编码为 REP3。"""
 import argparse
 import sys
 from pathlib import Path
@@ -13,7 +12,6 @@ def check(ok, message):
 
 
 def validate(data, n):
-    """有效位靠左，最后一字节未使用的低位必须为零。"""
     check(1 <= n <= 0xffffffff, "有效位数必须是正的 32 位无符号数")
     check(len(data) == (n + 7) // 8, "字节数与有效位数不匹配")
     check(data[-1] & ((1 << (-n % 8)) - 1) == 0, "非零填充位")
@@ -42,7 +40,7 @@ def main(a):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(description="将打包比特流编码为三重复码。", allow_abbrev=False)
     parser.add_argument("--in", type=Path, dest="inp", required=True, help="输入文件")
     parser.add_argument("--valid-bits", type=int, required=False, help="有效位数，默认整字节")
     parser.add_argument("--out", type=Path, required=True, help="REP3 编码文件")

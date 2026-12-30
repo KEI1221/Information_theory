@@ -1,4 +1,3 @@
-"""四场景联调。课程结果：python src/run_simulation.py --course-results --out data"""
 import argparse, csv, subprocess, sys, struct, math
 import heapq
 import shutil
@@ -9,7 +8,6 @@ FIELDS = "case,Ns,n,Nc,Rs,rc,Rci,Rco,R_BSC,BER_rep,RI_pair,er_fixed,RI_fixed,sta
 FAILED = "信源译码失败，无法统计"
 
 def aligned_metrics(x, y, total):
-    """尾部已清零。补位均是 00，只计前 total 对有效位。"""
     if len(x) != len(y) or len(x) != (total + 7) // 8 or total <= 0:
         raise ValueError("信道长度不符")
     if (x[-1] | y[-1]) & ((1 << (-total % 8)) - 1):
@@ -31,7 +29,6 @@ def aligned_metrics(x, y, total):
 
 
 def transmit(cli, d, x, m, p):
-    """B 的命令处理整字节，固定信道种子 42。仅在驱动端适配尾部。"""
     (d/"xin.bin").write_bytes(x)
     cli("bsc_channel", "--input", "xin.bin", "--output", "ch_bits.bin", "--p", p)
     path = d/"ch_bits.bin"
@@ -49,14 +46,11 @@ def transmit(cli, d, x, m, p):
     observed = tuple(rows[k] for k in names)
     full = aligned_metrics(x, y, 8*len(x))
     if any(not math.isclose(u,v,rel_tol=0,abs_tol=1e-9) for u,v in zip(full,observed)):
-        raise ValueError("B 的信道指标与逐位联合频率不一致")
-    # 保留 B 的整字节结果。非整字节时按有效长度重算，单列供核对。
-    # B 的 CSV 只保留十位小数，汇总时按有效位使用未舍入的统计值。
+        raise ValueError("信道指标与逐位联合频率不一致")
     valid = aligned_metrics(x,y,m) if m % 8 else full
     if p == 0:
         if x != y:
             raise ValueError("无噪声信道改变了码字")
-        # 此时 I(X;Y) = H(X)，直接使用熵，避免不同等价公式的末位舍入差。
         valid = (valid[0], valid[0], valid[0])
     with (d/"ch_metrics_valid.csv").open("w",encoding="utf-8",newline="") as f:
         w = csv.writer(f,lineterminator="\n")
@@ -131,7 +125,7 @@ def run(case, d, a, uniform=None):
         with (d/file).open(encoding="utf-8-sig",newline="") as f:
             return float(next(csv.DictReader(f))[field])
     ns = 8*len(raw)
-    rc = m/ns  # r_s = 1
+    rc = m/ns
     er = ri = er_fixed = ri_fixed = "NA"
     if ok:
         result = (d/"src_dec.bin").read_bytes()
@@ -156,11 +150,9 @@ def run(case, d, a, uniform=None):
 
 
 def theory(case):
-    """按 3.1 的单比特口径。霍夫曼码位近似均匀，R_I 取 r_c I(X;Y)。"""
     def h(q):
         return -q * math.log2(q) - (1-q) * math.log2(1-q)
 
-    # P(0)=1/5，各字节概率为 4**ones / 5**8。合并权重之和给出平均码长。
     compressed, noisy = case in (2, 4), case in (3, 4)
     rc = 1
     if compressed:
@@ -178,29 +170,17 @@ def theory(case):
     return [h(0.2) if compressed else 1, rc, rc, rc, rc*(1-h(0.05)) if noisy else rc, er]
 
 
-def prepare_case3(tmp):
-    """隔离 B 脚本固定写入的 data/src_bits_uniform.bin，不覆盖仓库数据。"""
-    modules = tmp / "src" / "modules"
-    modules.mkdir(parents=True)
-    for name in ("simulate_channel_nonideal.py", "bsc_channel.py", "channel_metrics.py"):
-        shutil.copyfile(Path(__file__).resolve().parent / "modules" / name, modules / name)
-    result = tmp / "data" / "case3"
-    subprocess.run([sys.executable, "src/modules/simulate_channel_nonideal.py",
-                    "--output-dir", "data/case3", "--p", "0.05", "--seed", "42"],
-                   cwd=tmp, check=True, stdout=subprocess.DEVNULL)
-    source = result / "src_bits_uniform.bin"
-    (tmp / "data" / source.name).rename(source)
-    return source
-
-
 def course_results(a):
-    """临时目录中完成全流程，只保留各场景结果、B 指定的输出和失败诊断。"""
     keys = ["R_S", "r_c", "R_ci", "R_co", "R_I", "e_r"]
     units = ["信息比特/秒"] * 5 + ["无量纲"]
     units[1] = "数据比特/秒"
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
-        uniform = prepare_case3(tmp)
+        script = Path(__file__).resolve().parent / "modules" / "simulate_channel_nonideal.py"
+        case3 = tmp / "data" / "case3"
+        subprocess.run([sys.executable, str(script), "--output-dir", str(case3),
+                        "--p", "0.05", "--seed", "42"], check=True, stdout=subprocess.DEVNULL)
+        uniform = case3 / "src_bits_uniform.bin"
         for case in range(1, 5):
             work = tmp / f"case{case}"
             row = run(case, work, a, uniform)
@@ -228,7 +208,6 @@ def course_results(a):
                     error = abs(pred-val) if pred is not None and isinstance(val, (int,float)) else "NA"
                     w.writerow([key, unit, pred if pred is not None else "NA", val, error])
             print(work.name, row[-2], row[-1])
-        # 只允许重用内容相同的文件，防止误覆盖已交给组长的结果。
         pending = []
         for src in (tmp / "data").glob("case*/*"):
             target = a.out / src.parent.name / src.name
@@ -248,12 +227,12 @@ def course_results(a):
                 f.write(src.read_bytes())
 
 if __name__=="__main__":
-    p=argparse.ArgumentParser(description=__doc__)
+    p=argparse.ArgumentParser(description="运行信息传输系统四场景仿真。")
     p.add_argument("--out",type=Path,required=True,help="输出目录，课程模式可指定 data，详细模式使用新目录")
     p.add_argument("--course-results",action="store_true",
-                   help="按 case1 至 case4 输出课程结果，默认使用仓库 data/src_bits.bin，场景 3 按 B 的固定样本和种子 42 复测")
+                   help="按 case1 至 case4 输出结果，默认使用 data/src_bits.bin，场景 3 使用种子 42 生成均匀信源")
     p.add_argument("--size",type=int,default=65536,help="生成的信源字节数，默认 65536")
-    p.add_argument("--seed",type=int,default=20261224,help="信源种子，默认 20261224，B 的信道种子固定为 42")
+    p.add_argument("--seed",type=int,default=20261224,help="信源种子，默认 20261224，信道种子固定为 42")
     p.add_argument("--case4-only",action="store_true",help="仅运行 3.2.4")
     p.add_argument("--fixed-estimate",action="store_true",help="失败时额外报告截长补零估计")
     p.add_argument("--sample",type=Path,help="为场景 2 和 4 提供 P(0)=0.2 的原始字节文件")
