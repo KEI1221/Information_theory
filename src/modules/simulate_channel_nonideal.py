@@ -11,8 +11,7 @@ from channel_metrics import calculate_entropy, calculate_mutual_information
 
 SOURCE_RATE = 1.0
 SOURCE_BIT_COUNT = 524288
-SOURCE_DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "src_bits_uniform.bin"
-DEFAULT_OUTPUT_DIR = SOURCE_DATA_PATH.parent
+DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
 # 读取原始 BIN 文件，并按 MSB-first 转换为比特列表。
@@ -136,12 +135,16 @@ def main():
         parser.error("--p 必须在 [0, 1] 范围内")
 
     try:
+        output_dir = Path(args.output_dir)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        source_data_path = output_dir / "src_bits_uniform.bin"
+
         generate_uniform_source_file(
-            SOURCE_DATA_PATH,
+            source_data_path,
             SOURCE_BIT_COUNT,
             args.seed,
         )
-        source_bits = read_bin_bits(SOURCE_DATA_PATH)
+        source_bits = read_bin_bits(source_data_path)
         encoded_bits = repetition_encode(source_bits)
         channel_output_bits = bsc_channel(encoded_bits, args.p, args.seed)
         decoded_bits = repetition_decode(channel_output_bits)
@@ -153,8 +156,6 @@ def main():
         if len(decoded_bits) != len(source_bits):
             raise ValueError("译码输出长度与原始信源长度不一致")
 
-        output_dir = Path(args.output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
         save_bin_bits(encoded_bits, output_dir / "channel_encoded_nonideal.bin")
         save_bin_bits(channel_output_bits, output_dir / "channel_output_nonideal.bin")
         save_bin_bits(decoded_bits, output_dir / "decoded_nonideal.bin")
@@ -169,7 +170,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
-    print(f"已生成均匀信源文件: {SOURCE_DATA_PATH}")
+    print(f"已生成均匀信源文件: {source_data_path}")
     print(f"信源比特数: {len(source_bits)}")
     print(f"编码后信道输入比特数: {len(encoded_bits)}")
     print(f"信道输出比特数: {len(channel_output_bits)}")
